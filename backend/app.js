@@ -1,6 +1,7 @@
 const { App } = require('uWebSockets.js');
 const qs = require('node:querystring');
-const { connectDB } = require('./database/index.js');
+const { connectDB, models } = require('./database/index.js');
+const { validateRobotStatus } = require('./database/validators/robot-status-validator.js');
 
 const PORT = process.env.PORT || 8080;
 
@@ -12,7 +13,22 @@ const app = App({
   // Robot WebSocket connection handler
   message: async (ws, message) => {
     try {
-      const data = JSON.parse(Buffer.from(message).toString());
+      //Q1: Parse incoming robot data from the simulator. 
+      const raw = JSON.parse(Buffer.from(message).toString());
+      const data = {
+        ...raw,
+        robotId: ws.robotId,
+        timestamp: raw.timestamp || new Date().toISOString(),
+      };
+
+      const { valid, errors } = validateRobotStatus(data);
+      if (!valid) {
+        console.warn(`Rejected invalid robot data from ${ws.robotId}: `, errors);
+        return;
+      }
+
+      await models.RobotStatus.create(data);
+      app.publish('robot-updates', JSON.stringify({ type: 'robot-update', data }));
       console.log(`Received data from ${ws.robotId}:`, data);
     } catch (error) {
       console.error('Error processing robot message:', error);
@@ -20,6 +36,8 @@ const app = App({
   },
 
   open: (ws) => {
+    // Subcribe 
+    ws.subscribe('robot-updates');
     console.log(`Robot ${ws.robotId} connected`);
   },
 
@@ -65,6 +83,7 @@ const app = App({
   },
 
   open: (ws) => {
+    ws.subscribe('robot-updates');
     console.log('Dashboard client connected');
   },
 
