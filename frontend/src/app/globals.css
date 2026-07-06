@@ -94,3 +94,39 @@ body {
   z-index: 1000;
   max-width: 400px;
 }
+
+
+.loader {
+  width: 4px;
+  margin-top: 8px;
+  margin-left: 12px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  animation: l5 1s infinite linear alternate;
+}
+@keyframes l5 {
+    0%  {box-shadow: 8px 0 #000, -12px 0 #0002;background: #000 }
+    33% {box-shadow: 8px 0 #000, -12px 0 #0002;background: #0002}
+    66% {box-shadow: 8px 0 #0002,-12px 0 #000; background: #0002}
+    100%{box-shadow: 8px 0 #0002,-12px 0 #000; background: #000 }
+}
+
+/* Base styles for the icon */
+.wifi-icon {
+  font-size: 24px;
+  transition: all 0.3s ease;
+}
+
+/* Signal States */
+.wifi-strong {
+  color: #52c41a; /* Ant Design Success Green */
+}
+
+.wifi-medium {
+  color: #faad14; /* Ant Design Warning Gold */
+}
+
+.wifi-weak {
+  color: #f5222f; /* Ant Design Error Red */
+  opacity: 0.5;   /* Faded look for weak signal */
+}

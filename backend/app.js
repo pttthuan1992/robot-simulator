@@ -36,7 +36,7 @@ const app = App({
   },
 
   open: (ws) => {
-    // Subcribe 
+    // Subscribe 
     ws.subscribe('robot-updates');
     console.log(`Robot ${ws.robotId} connected`);
   },
@@ -70,6 +70,9 @@ const app = App({
 
   close: (ws) => {
     console.log(`Robot ${ws.robotId} disconnected`);
+    app.publish(
+    'robot-updates',
+    JSON.stringify({ type: 'robot-offline', data: { robotId: ws.robotId } }));
   }
 }).ws('/dashboard', {
   message: (ws, message) => {
