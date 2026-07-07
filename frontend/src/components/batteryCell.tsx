@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * Displays a circular battery indicator for a robot.
+ * - Color-codes the ring green (>50%), amber (>20%), or red (≤20%).
+ * - Shows a lightning-bolt icon when the robot is charging.
+ */
 import { Progress } from 'antd'
 
 const BATTERY_HIGH_THRESHOLD = 50
@@ -32,7 +37,7 @@ export function BatteryCell({ percentage, isCharging }: { percentage: number; is
       {isCharging ? (
         <>
           <span>⚡Charging</span>
-          <div className="loader" />
+          <div className="charging" />
         </>
       ) : null}
     </span>

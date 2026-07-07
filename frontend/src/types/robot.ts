@@ -1,3 +1,6 @@
+
+export type Status = 'online' | 'offline'
+
 export interface Robot {
   robotId: string
   batteryPercentage: number
@@ -7,8 +10,8 @@ export interface Robot {
   memoryUsage: number
   timestamp: string
   lastSeen?: string
-  status?: 'online' | 'offline' | 'warning'
-}
+  status?: Status | 'warning'
+} 
 
 export interface RobotData extends Robot {
   _id?: string
@@ -46,4 +49,22 @@ export interface RobotMetrics {
   avgWifiSignal: number
   lastSeen: string
   totalDataPoints: number
+}
+
+export type HistoryPoint = Pick<
+  Robot,
+  | 'robotId'
+  | 'batteryPercentage'
+  | 'wifiSignalStrength'
+  | 'isCharging'
+  | 'temperature'
+  | 'memoryUsage'
+  | 'timestamp'
+>
+
+export interface HistoryResponse {
+  robotId: string
+  status: Status
+  rangeHours: number
+  points: HistoryPoint[]
 }

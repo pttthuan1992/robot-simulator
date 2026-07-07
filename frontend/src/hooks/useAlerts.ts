@@ -22,7 +22,17 @@ function createInitialState(): RobotAlertState {
 }
 
 /**
- * Q2: Alert System
+ * Monitors robot telemetry and fires Ant Design notifications for battery alerts.
+ *
+ * - Shows a **warning** notification the first time a robot's battery drops below
+ *   20% while not charging.
+ * - Shows an **error** notification if the battery remains critically low
+ *   for more than 5 minutes without charging.
+ * - Automatically dismisses and resets both alerts once the battery recovers
+ *   above 20% or charging resumes.
+ *
+ * @param robots - Live array of robots from `useRobots`.
+ * @returns Ant Design notification `contextHolder` — must be rendered in the tree.
  */
 export function useAlerts(robots: Robot[]) {
   const [api, contextHolder] = notification.useNotification()

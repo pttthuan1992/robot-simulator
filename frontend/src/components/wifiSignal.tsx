@@ -1,5 +1,12 @@
 'use client'
 
+/**
+ * Renders a 4-bar WiFi signal strength icon based on a dBm value.
+ * - 4 bars (green)  : > -50 dBm  (strong)
+ * - 3 bars (amber)  : > -70 dBm  (medium)
+ * - 2 bars (red)    : > -80 dBm  (weak)
+ * - 1 bar  (red)    : ≤ -80 dBm  (very weak)
+ */
 const WIFI_STRONG_THRESHOLD = -50
 const WIFI_MEDIUM_THRESHOLD = -70
 const WIFI_WEAK_THRESHOLD = -80

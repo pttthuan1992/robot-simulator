@@ -4,6 +4,18 @@ const { connectDB, models } = require('./database/index.js');
 const { validateRobotStatus } = require('./database/validators/robot-status-validator.js');
 
 const PORT = process.env.PORT || 8080;
+const HISTORY_WINDOW_HOURS = 6;
+const onlineRobotIds = new Set();
+
+function sendJson(res, statusCode, payload) {
+  res.cork(() => {
+    res
+      .writeStatus(String(statusCode))
+      .writeHeader('Content-Type', 'application/json')
+      .writeHeader('Access-Control-Allow-Origin', '*')
+      .end(JSON.stringify(payload));
+  });
+}
 
 const app = App({
   // Configure for production
@@ -36,8 +48,11 @@ const app = App({
   },
 
   open: (ws) => {
-    // Subscribe 
+    // Subscribe
     ws.subscribe('robot-updates');
+    if (ws.robotId) {
+      onlineRobotIds.add(ws.robotId);
+    }
     console.log(`Robot ${ws.robotId} connected`);
   },
 
@@ -70,9 +85,13 @@ const app = App({
 
   close: (ws) => {
     console.log(`Robot ${ws.robotId} disconnected`);
+    if (ws.robotId) {
+      onlineRobotIds.delete(ws.robotId);
+    }
     app.publish(
-    'robot-updates',
-    JSON.stringify({ type: 'robot-offline', data: { robotId: ws.robotId } }));
+      'robot-updates',
+      JSON.stringify({ type: 'robot-offline', data: { robotId: ws.robotId } })
+    );
   }
 }).ws('/dashboard', {
   message: (ws, message) => {
@@ -93,6 +112,55 @@ const app = App({
   close: (ws, code, message) => {
     console.log('Dashboard client disconnected');
   }
+
+}).get('/api/robots/:robotId/history', (res, req) => {
+  let aborted = false;
+  res.onAborted(() => {
+    aborted = true;
+  });
+
+  (async () => {
+    try {
+      const robotId = decodeURIComponent(req.getParameter(0) || '');
+      const query = qs.parse(req.getQuery() || '');
+      const requestedHours = Number(query.hours);
+      const rangeHours = Number.isFinite(requestedHours) && requestedHours > 0
+        ? Math.min(requestedHours, 24)
+        : HISTORY_WINDOW_HOURS;
+      const since = new Date(Date.now() - rangeHours * 60 * 60 * 1000);
+
+      const points = await models.RobotStatus.find({
+        robotId,
+        timestamp: { $gte: since },
+      })
+        .sort({ timestamp: 1 })
+        .lean();
+
+      if (aborted) {
+        return;
+      }
+
+      sendJson(res, 200, {
+        robotId,
+        status: onlineRobotIds.has(robotId) ? 'online' : 'offline',
+        rangeHours,
+        points: points.map((point) => ({
+          timestamp: point.timestamp,
+          batteryPercentage: point.batteryPercentage,
+          wifiSignalStrength: point.wifiSignalStrength,
+          isCharging: point.isCharging,
+          temperature: point.temperature,
+          memoryUsage: point.memoryUsage,
+        })),
+      });
+    } catch (error) {
+      if (aborted) {
+        return;
+      }
+      console.error('Error loading robot history:', error);
+      sendJson(res, 500, { error: 'Failed to load robot history' });
+    }
+  })();
 
 }).listen(PORT, (token) => {
   if (token) {

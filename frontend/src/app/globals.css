@@ -95,8 +95,7 @@ body {
   max-width: 400px;
 }
 
-
-.loader {
+.charging {
   width: 4px;
   margin-top: 8px;
   margin-left: 12px;
@@ -129,4 +128,14 @@ body {
 .wifi-weak {
   color: #f5222f; /* Ant Design Error Red */
   opacity: 0.5;   /* Faded look for weak signal */
+}
+
+/* high-contrast loading spinner */ 
+.loading-spinner .ant-spin-blur::after {
+  background: rgba(0, 0, 0, 0.5);
+  opacity: 1;
+}
+
+.loading-spinner .ant-spin-dot-item {
+  background-color: #81b8f3;
 }

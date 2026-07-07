@@ -18,6 +18,17 @@ interface RobotOfflineMessage {
 
 type RobotMessage = RobotUpdateMessage | RobotOfflineMessage
 
+/**
+ * Connects to the robot WebSocket stream and maintains a live map of robot states.
+ *
+ * - Handles `robot-update` messages to mark robots online and refresh their telemetry.
+ * - Handles `robot-offline` messages to immediately mark a robot offline.
+ * - Runs a polling interval every 2 s as a fallback: any robot whose `lastSeen`
+ *   timestamp exceeds `OFFLINE_TIMEOUT_MS` (5 s) is also marked offline.
+ *
+ * @param url - WebSocket URL to connect to (e.g. `ws://localhost:8080/dashboard`).
+ * @returns `{ isConnected, robots }` — connection state and a stable-sorted robot array.
+ */
 export function useRobots(url: string) {
   const { isConnected, lastMessage } = useWebSocket(url)
   const [robots, setRobots] = useState<Record<string, Robot>>({})
