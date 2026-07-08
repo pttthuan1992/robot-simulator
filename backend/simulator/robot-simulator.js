@@ -1,7 +1,7 @@
 const WebSocket = require('ws');
 
 class RobotSimulator {
-  constructor(robotId, serverUrl = 'ws://localhost:8080') {
+  constructor(robotId, serverUrl = process.env.SERVER_URL || 'ws://localhost:8080') {
     this.robotId = robotId;
     this.serverUrl = `${serverUrl}/robots?robotId=${robotId}`;
     this.ws = null;

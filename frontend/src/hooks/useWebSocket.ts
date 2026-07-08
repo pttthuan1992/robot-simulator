@@ -9,11 +9,15 @@ interface UseWebSocketReturn {
   reconnect: () => void
 }
 
-export function useWebSocket(url: string): UseWebSocketReturn {
+export function useWebSocket(url: string, onMessage?: (data: string) => void): UseWebSocketReturn {
   const [isConnected, setIsConnected] = useState(false)
   const [lastMessage, setLastMessage] = useState<string | null>(null)
   const ws = useRef<WebSocket | null>(null)
   const reconnectTimeoutRef = useRef<NodeJS.Timeout>()
+  // Keep the latest handler in a ref so the WS callback always calls the current
+  // one without needing to reconnect when the handler identity changes.
+  const onMessageRef = useRef(onMessage)
+  onMessageRef.current = onMessage
 
   const connect = () => {
     try {
@@ -31,7 +35,9 @@ export function useWebSocket(url: string): UseWebSocketReturn {
       }
 
       ws.current.onmessage = (event) => {
-        // TODO: Handle incoming messages
+        // Deliver EVERY message to the handler so none are dropped by React's
+        // state-update coalescing, then update lastMessage for compatibility.
+        onMessageRef.current?.(event.data)
         setLastMessage(event.data)
       }
 

@@ -7,7 +7,7 @@
  * - Display charts showing 6 hours of historical data for all metrics.
  * - Subscribes to the WebSocket stream to append live updates in real time.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Button, Card, Col, Row, Space, Spin, Tag, Typography } from 'antd'
 import dayjs from 'dayjs'
@@ -46,7 +46,24 @@ export default function RobotDetail() {
   const [status, setStatus] = useState<Status>(ROBOT_STATUS.OFFLINE)
   const [points, setPoints] = useState<HistoryPoint[]>([])
 
-  const { isConnected, lastMessage } = useWebSocket(`${process.env.WEBSOCKET_URL}${WS_PATH.DASHBOARD}`)
+  const handleMessage = useCallback((raw: string) => {
+    try {
+      const msg = JSON.parse(raw) as RobotMessage
+
+      if (msg.type === 'robot-update' && msg.data?.robotId === robotId) {
+        setStatus(ROBOT_STATUS.ONLINE)
+        setPoints((prev) => trimToWindow([...prev, msg.data]))
+      }
+
+      if (msg.type === 'robot-offline' && msg.data?.robotId === robotId) {
+        setStatus(ROBOT_STATUS.OFFLINE)
+      }
+    } catch (error) {
+      console.error('Failed to parse robot message:', error)
+    }
+  }, [robotId])
+
+  const { isConnected } = useWebSocket(`${process.env.WEBSOCKET_URL}${WS_PATH.DASHBOARD}`, handleMessage)
 
   useEffect(() => {
     let ignore = false
@@ -78,24 +95,6 @@ export default function RobotDetail() {
     return () => { ignore = true }
   }, [robotId])
 
-  useEffect(() => {
-    if (!lastMessage) return
-
-    try {
-      const msg = JSON.parse(lastMessage) as RobotMessage
-
-      if (msg.type === 'robot-update' && msg.data?.robotId === robotId) {
-        setStatus(ROBOT_STATUS.ONLINE)
-        setPoints((prev) => trimToWindow([...prev, msg.data]))
-      }
-
-      if (msg.type === 'robot-offline' && msg.data?.robotId === robotId) {
-        setStatus(ROBOT_STATUS.OFFLINE)
-      }
-    } catch (error) {
-      console.error('Failed to parse robot message:', error)
-    }
-  }, [lastMessage, robotId])
   const latest = useMemo(() => points[points.length - 1], [points])
 
   return (

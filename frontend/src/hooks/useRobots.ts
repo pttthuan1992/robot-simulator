@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useWebSocket } from './useWebSocket'
 import { Robot } from '../types/robot'
 
@@ -30,13 +30,12 @@ type RobotMessage = RobotUpdateMessage | RobotOfflineMessage
  * @returns `{ isConnected, robots }` — connection state and a stable-sorted robot array.
  */
 export function useRobots(url: string) {
-  const { isConnected, lastMessage } = useWebSocket(url)
   const [robots, setRobots] = useState<Record<string, Robot>>({})
 
-  useEffect(() => {
-    if (!lastMessage) return
+  // Handle every incoming message (no coalescing loss) to keep the full fleet.
+  const handleMessage = useCallback((raw: string) => {
     try {
-      const msg = JSON.parse(lastMessage) as RobotMessage
+      const msg = JSON.parse(raw) as RobotMessage
       if (msg.type === 'robot-update' && msg.data?.robotId) {
         const data = msg.data
         setRobots((prev) => ({
@@ -58,7 +57,9 @@ export function useRobots(url: string) {
     } catch (error) {
       console.error('Failed to parse robot message:', error)
     }
-  }, [lastMessage])
+  }, [])
+
+  const { isConnected } = useWebSocket(url, handleMessage)
 
   // Fallback: mark robots offline if no update within the timeout window
   useEffect(() => {

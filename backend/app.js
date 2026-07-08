@@ -2,8 +2,9 @@ const { App } = require('uWebSockets.js');
 const qs = require('node:querystring');
 const { connectDB, models } = require('./database/index.js');
 const { validateRobotStatus } = require('./database/validators/robot-status-validator.js');
+const redis = require('./redis.js');
 
-const PORT = process.env.PORT || 8080;
+const PORT = Number(process.env.PORT) || 8080;
 const HISTORY_WINDOW_HOURS = 6;
 const onlineRobotIds = new Set();
 
@@ -40,7 +41,11 @@ const app = App({
       }
 
       await models.RobotStatus.create(data);
-      app.publish('robot-updates', JSON.stringify({ type: 'robot-update', data }));
+      const payload = JSON.stringify({ type: 'robot-update', data });
+      // Fan out via Redis so every worker/replica's dashboards get it; fall back
+      // to a local publish when Redis is disabled (single-process local dev).
+      if (redis.isEnabled()) await redis.publish(payload);
+      else app.publish('robot-updates', payload);
       console.log(`Received data from ${ws.robotId}:`, data);
     } catch (error) {
       console.error('Error processing robot message:', error);
@@ -51,7 +56,8 @@ const app = App({
     // Subscribe
     ws.subscribe('robot-updates');
     if (ws.robotId) {
-      onlineRobotIds.add(ws.robotId);
+      if (redis.isEnabled()) redis.addOnline(ws.robotId);
+      else onlineRobotIds.add(ws.robotId);
     }
     console.log(`Robot ${ws.robotId} connected`);
   },
@@ -86,12 +92,12 @@ const app = App({
   close: (ws) => {
     console.log(`Robot ${ws.robotId} disconnected`);
     if (ws.robotId) {
-      onlineRobotIds.delete(ws.robotId);
+      if (redis.isEnabled()) redis.removeOnline(ws.robotId);
+      else onlineRobotIds.delete(ws.robotId);
     }
-    app.publish(
-      'robot-updates',
-      JSON.stringify({ type: 'robot-offline', data: { robotId: ws.robotId } })
-    );
+    const payload = JSON.stringify({ type: 'robot-offline', data: { robotId: ws.robotId } });
+    if (redis.isEnabled()) redis.publish(payload);
+    else app.publish('robot-updates', payload);
   }
 }).ws('/dashboard', {
   message: (ws, message) => {
@@ -140,9 +146,13 @@ const app = App({
         return;
       }
 
+      const online = redis.isEnabled()
+        ? await redis.isOnline(robotId)
+        : onlineRobotIds.has(robotId);
+
       sendJson(res, 200, {
         robotId,
-        status: onlineRobotIds.has(robotId) ? 'online' : 'offline',
+        status: online ? 'online' : 'offline',
         rangeHours,
         points: points.map((point) => ({
           timestamp: point.timestamp,
@@ -173,6 +183,12 @@ const app = App({
 
 // Initialize database connection
 connectDB().catch(console.error);
+
+// Initialize Redis pub/sub fan-out. Every message received on the shared channel
+// is re-broadcast to this worker's local WebSocket subscribers.
+redis.initRedis((message) => {
+  app.publish('robot-updates', message);
+});
 
 // Graceful shutdown
 process.on('SIGINT', () => {

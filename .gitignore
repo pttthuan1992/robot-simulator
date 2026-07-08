@@ -17,6 +17,3 @@ npm-debug.log*
 
 # OS
 .DS_Store
-
-frontend/package-lock.json
-backend/package-lock.json
