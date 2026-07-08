@@ -172,13 +172,106 @@ npm run dev
 | `WEBSOCKET_URL` | `ws://localhost` | Browser WebSocket endpoint (via nginx) |
 | `API_BASE_URL` | `/api` | Relative API path proxied by Next.js rewrites |
 
-## API & WebSocket Endpoints
+## API Documentation
 
-| Type | Path | Description |
+### REST
+
+#### `GET /api/robots/:robotId/history`
+Returns a robot's telemetry history within a time window, plus its current online status.
+
+**Path params**
+| Param | Type | Description |
 |---|---|---|
-| WS | `/robots?robotId=<id>` | Robots connect and stream telemetry |
-| WS | `/dashboard` | Dashboard subscribes to live updates |
-| REST | `GET /api/robots/:robotId/history?hours=<n>` | Historical telemetry (max 24h, default 6h) |
+| `robotId` | string | The robot identifier (e.g. `00001`) |
+
+**Query params**
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `hours` | number | `6` | Lookback window in hours (clamped to a max of `24`) |
+
+**Response `200 OK`**
+```json
+{
+  "robotId": "00001",
+  "status": "online",
+  "rangeHours": 6,
+  "points": [
+    {
+      "timestamp": "2026-07-08T08:00:00.000Z",
+      "batteryPercentage": 88.5,
+      "wifiSignalStrength": -66,
+      "isCharging": false,
+      "temperature": 63.3,
+      "memoryUsage": 44
+    }
+  ]
+}
+```
+| Field | Type | Description |
+|---|---|---|
+| `robotId` | string | Echoed robot id |
+| `status` | `"online"` \| `"offline"` | Derived from the shared Redis `online-robots` set (falls back to in-process state without Redis) |
+| `rangeHours` | number | Effective window applied |
+| `points` | array | Telemetry points sorted oldest → newest |
+
+**Errors**
+| Status | Body | When |
+|---|---|---|
+| `500` | `{ "error": "Failed to load robot history" }` | Unexpected server/database error |
+
+> CORS: responses include `Access-Control-Allow-Origin: *`.
+
+### WebSocket
+
+#### `WS /robots?robotId=<id>` — robot → server
+Robots (or the simulator) connect here and send telemetry frames. The server validates each frame, persists it to MongoDB, and fans it out to dashboards.
+
+**Inbound frame (robot → server)**
+```json
+{
+  "batteryPercentage": 88.5,
+  "wifiSignalStrength": -66,
+  "isCharging": false,
+  "temperature": 63.3,
+  "memoryUsage": 44,
+  "timestamp": "2026-07-08T08:00:00.000Z"
+}
+```
+`robotId` is taken from the query string; invalid frames are rejected (not persisted).
+
+#### `WS /dashboard` — server → client
+Dashboards subscribe here to receive live updates. The server pushes these message types:
+
+**`robot-update`** — a robot reported new telemetry
+```json
+{ "type": "robot-update", "data": { "robotId": "00001", "batteryPercentage": 88.5, "wifiSignalStrength": -66, "isCharging": false, "temperature": 63.3, "memoryUsage": 44, "timestamp": "2026-07-08T08:00:00.000Z" } }
+```
+
+**`robot-offline`** — a robot disconnected
+```json
+{ "type": "robot-offline", "data": { "robotId": "00001" } }
+```
+
+## Database Schema
+
+MongoDB database `robot-fleet`, collection **`robotstatuses`** (Mongoose model `RobotStatus`). One document is inserted per telemetry frame (time-series style).
+
+| Field | Type | Constraints | Description |
+|---|---|---|---|
+| `robotId` | String | required, trimmed | Robot identifier |
+| `batteryPercentage` | Number | required, `0–100` | Battery level (%) |
+| `wifiSignalStrength` | Number | required, `-100–0` | WiFi signal (dBm) |
+| `isCharging` | Boolean | required | Whether the robot is charging |
+| `temperature` | Number | required | Temperature (°C) |
+| `memoryUsage` | Number | required, `0–100` | Memory usage (%) |
+| `timestamp` | Date | required | Robot-reported time of the reading |
+| `receivedAt` | Date | auto | Server insert time (`createdAt` alias) |
+| `_id` | ObjectId | auto | Document id |
+
+**Indexes**
+| Index | Purpose |
+|---|---|
+| `{ robotId: 1, timestamp: -1 }` | Fast per-robot history lookups, newest first |
 
 ## Troubleshooting
 
