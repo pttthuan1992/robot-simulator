@@ -98,7 +98,11 @@ export default function RobotDetail() {
   const latest = useMemo(() => points[points.length - 1], [points])
 
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%', padding: 24 }}>
+    <Space
+      direction="vertical"
+      size="large"
+      style={{ width: '100%', maxWidth: '100%', padding: 16, boxSizing: 'border-box'}}
+    >
       {/* Header — always accessible, never covered by the loading overlay */}
       <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
         <Space direction="vertical" size={4}>
