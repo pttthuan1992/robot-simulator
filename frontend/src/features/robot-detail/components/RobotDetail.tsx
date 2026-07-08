@@ -13,7 +13,7 @@ import { Button, Card, Col, Row, Space, Spin, Tag, Typography } from 'antd'
 import dayjs from 'dayjs'
 import { useWebSocket } from '../../../hooks/useWebSocket'
 import { HistoryPoint, HistoryResponse, Robot, Status } from '../../../types/robot'
-import { MetricChart } from './MetricChart'
+import { BatteryChart, ChargingChart, MemoryChart, TemperatureChart, WifiChart } from './charts'
 import { DATE_FORMAT, LABEL, ROBOT_STATUS, TAG_COLOR, TEXT_TYPE, WS_PATH } from '../../../lib/constants'
 
 const { Title, Text } = Typography
@@ -141,56 +141,19 @@ export default function RobotDetail() {
 
         <Row gutter={[16, 16]}>
           <Col xs={24} lg={12}>
-            <MetricChart
-              title="Battery (%)"
-              dataKey="batteryPercentage"
-              data={points}
-              stroke="#52c41a"
-              unit="%"
-              domain={[0, 100]}
-              chartType="area"
-            />
+            <BatteryChart data={points} />
           </Col>
           <Col xs={24} lg={12}>
-            <MetricChart
-              title="WiFi (dBm)"
-              dataKey="wifiSignalStrength"
-              data={points}
-              stroke="#1677ff"
-              unit=" dBm"
-              domain={[-100, 0]}
-            />
+            <WifiChart data={points} />
           </Col>
           <Col xs={24} lg={12}>
-            <MetricChart
-              title="Temperature (C)"
-              dataKey="temperature"
-              data={points}
-              stroke="#fa8c16"
-              unit=" C"
-            />
+            <TemperatureChart data={points} />
           </Col>
           <Col xs={24} lg={12}>
-            <MetricChart
-              title="Memory (%)"
-              dataKey="memoryUsage"
-              data={points}
-              stroke="#eb2f96"
-              unit="%"
-              domain={[0, 100]}
-            />
+            <MemoryChart data={points} />
           </Col>
           <Col xs={24}>
-            <MetricChart
-              title="Charging State (1 = charging)"
-              dataKey="isCharging"
-              data={points.map((point) => ({
-                ...point,
-                isCharging: point.isCharging ? 1 : 0,
-              })) as unknown as HistoryPoint[]}
-              stroke="#722ed1"
-              domain={[0, 1]}
-            />
+            <ChargingChart data={points} />
           </Col>
         </Row>
         </Space>

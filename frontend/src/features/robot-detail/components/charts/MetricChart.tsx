@@ -27,11 +27,11 @@ import {
   YAxis,
 } from 'recharts'
 import dayjs from 'dayjs'
-import { HistoryPoint } from '../../../types/robot'
-import { DATE_FORMAT } from '../../../lib/constants'
+import { HistoryPoint } from '@/types/robot'
+import { DATE_FORMAT } from '@/lib/constants'
 
 
-const MAX_CHART_POINTS = 360
+const MAX_CHART_POINTS = 3600
 
 /**
  * Use downsampling techniques to reduce the number of points in the chart to improve performance.
@@ -39,7 +39,7 @@ const MAX_CHART_POINTS = 360
 function downsample<T>(data: T[], max: number): T[] {
   if (data.length <= max) return data
   const step = Math.ceil(data.length / max)
-  return data.filter((_, i) => i % step === 0)
+  return data.filter((_, i) => (data.length - 1 - i) % step === 0)
 }
 
 /**
