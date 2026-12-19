@@ -1,104 +1,104 @@
-# Robot Simulator — Fleet Monitoring System
+# Robot Simulator — Real-time Fleet Monitoring
 
-Simulate robot connections and monitor their status in real time. Robots stream
-telemetry (battery, WiFi, temperature, memory, charging state) over WebSockets to
-a clustered Node.js backend, which persists data to MongoDB and fans out live
-updates to a Next.js dashboard.
+Real-time monitoring for a fleet of robots. Each robot streams telemetry (battery, Wi-Fi,
+temperature, memory, charging) every second over WebSockets to a clustered Node.js backend.
+The backend validates and stores each reading in MongoDB and pushes it live to a Next.js
+dashboard with alerts and history charts.
+
+![Node.js](https://img.shields.io/badge/Node.js_20-339933?logo=nodedotjs&logoColor=white)
+![uWebSockets.js](https://img.shields.io/badge/uWebSockets.js-000000?logo=socketdotio&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js_15-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Ant Design](https://img.shields.io/badge/Ant_Design-0170FE?logo=antdesign&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB_7-47A248?logo=mongodb&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis_7-DC382D?logo=redis&logoColor=white)
+![nginx](https://img.shields.io/badge/nginx-009639?logo=nginx&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker_Compose-2496ED?logo=docker&logoColor=white)
 
 ## Architecture
 
-```
-                    ┌────────────┐
-   Browser ───────► │   nginx    │ :80  (reverse proxy / load balancer)
-                    └─────┬──────┘
-              ┌───────────┼───────────────┐
-              ▼           ▼                ▼
-        ┌──────────┐  ┌──────────┐   WebSocket /dashboard, /robots
-        │ frontend │  │ backend  │◄───────────────┐
-        │ Next.js  │  │ uWS x4   │                │
-        │  :3000   │  │  :8080   │           ┌──────────┐
-        └──────────┘  └────┬─────┘           │simulator │ (5 robots)
-                           │  │              └──────────┘
-                    ┌──────┘  └──────┐
-                    ▼                ▼
-              ┌──────────┐    ┌──────────┐
-              │ MongoDB  │    │  Redis   │  (cross-worker pub/sub + online set)
-              └──────────┘    └──────────┘
+```mermaid
+flowchart LR
+  R["Robots<br/>simulator"] -->|WebSocket telemetry| BE["Backend<br/>Node.js + uWebSockets.js"]
+  BE -->|store| DB[("MongoDB")]
+  BE -->|WebSocket live updates| FE["Frontend<br/>Next.js dashboard"]
+  FE -->|REST history| BE
 ```
 
-- **Backend** runs 4 clustered workers on the same port via `SO_REUSEPORT`.
-- **Redis** carries `robot-updates` between workers so every dashboard sees every
-  robot (uWebSockets.js pub/sub is per-process).
-- **nginx** proxies WebSocket + REST traffic to the backend and frontend.
+### Detailed view
 
-## Tech Stack
+```mermaid
+flowchart LR
+  SIM["Simulator<br/>5 robots · 1 reading/s"]
+  BR["Browser<br/>dashboard + detail page"]
 
-| Layer | Technology |
+  subgraph PROXY["nginx :80"]
+    NG["/robots, /dashboard → WebSocket<br/>/api → backend<br/>/ → frontend"]
+  end
+
+  subgraph BACK["Backend · cluster.js (4 workers, SO_REUSEPORT)"]
+    direction TB
+    W1["Worker 1..4<br/>validate → save → publish"]
+  end
+
+  FE["Next.js :3000"]
+  MDB[("MongoDB<br/>robotstatuses<br/>index robotId + timestamp")]
+  RD[("Redis<br/>robot-updates channel<br/>online-robots set")]
+
+  SIM -->|"WS /robots?robotId="| W1
+  BR --> NG
+  NG -->|pages| FE
+  NG -->|"WS /dashboard · GET /api/robots/:id/history"| W1
+  W1 -->|insert reading| MDB
+  W1 <-->|"publish / subscribe<br/>online status"| RD
+```
+
+A robot and a dashboard usually connect to **different workers**. uWebSockets.js pub/sub
+only reaches clients on the same process, so every worker publishes to a shared Redis
+channel and re-broadcasts what it receives. That way every dashboard sees every robot.
+
+## Tech stack
+
+| Layer | Technologies |
 |---|---|
-| Backend | Node.js, uWebSockets.js, Mongoose |
-| Realtime fan-out | Redis (ioredis) |
-| Database | MongoDB |
-| Frontend | Next.js (App Router), React, Ant Design, Recharts |
-| Reverse proxy | nginx |
-| Orchestration | Docker Compose |
+| **Backend** | Node.js 20, uWebSockets.js, `node:cluster`, Mongoose |
+| **Real-time fan-out** | Redis pub/sub (ioredis) |
+| **Database** | MongoDB 7 |
+| **Frontend** | Next.js 15 (App Router), React, TypeScript, Ant Design, Recharts |
+| **Infrastructure** | nginx reverse proxy with WebSocket upgrade, Docker Compose |
 
-## Folder Structure
+## Demo
 
-### Backend (`backend/`)
+| Clip | |
+|---|---|
+| Live dashboard: robots streaming telemetry and alerts | [robot-demo1.mp4](docs/demo/robot-demo1.mp4) |
+| Robot detail: history charts | [robot-demo2.mp4](docs/demo/robot-demo2.mp4) |
 
-```
+## Engineering highlights
+
+- **Multi-core WebSocket server:** 4 workers share one port through `SO_REUSEPORT`. Each worker binds the port itself because uWebSockets.js can't use Node's cluster port sharing. A crash-loop guard backs off restarts and stops after 5 crashes in 10 seconds.
+- **Every dashboard sees every robot:** Redis pub/sub delivers each update to all workers, and a shared Redis set tracks which robots are online across the cluster.
+- **Bad data is rejected before saving:** each reading is checked for ranges (battery 0–100, Wi-Fi −100–0 dBm, and so on) before it is written to MongoDB.
+- **Fast history lookups:** a compound index on `robotId + timestamp` serves the history API. The window is capped at 24 hours, and requests cancelled by the client are dropped.
+- **Responsive dashboard:** the WebSocket reconnects automatically, charts are reduced to at most 360 points, and chart components skip unneeded re-renders.
+- **Battery alerts:** a warning when battery drops below 20% while not charging, and a critical alert if it stays low for over 5 minutes. Both clear when the robot recovers.
+
+## Project structure
+
+```text
 backend/
-├── app.js                          # uWS server: WS handlers + REST history API
-├── cluster.js                      # Forks workers (WORKERS env or CPU count, max 4)
-├── redis.js                        # Redis pub/sub fan-out + shared online set
-├── Dockerfile                      # node:20-slim image (matches uWS v20.33.0)
-├── .dockerignore
-├── package.json
-├── database/
-│   ├── index.js                    # Mongo connection + model registry
-│   ├── models/
-│   │   └── robot-status.js         # RobotStatus schema
-│   └── validators/
-│       └── robot-status-validator.js
-└── simulator/
-    └── robot-simulator.js          # Emulates a fleet of robots over WebSocket
-```
-
-### Frontend (`frontend/`)
-
-```
-frontend/
-├── next.config.js                  # Env + /api rewrites to backend
-├── Dockerfile                      # Multi-stage build → standalone runner
-├── .dockerignore
-├── package.json
-└── src/
-    ├── app/
-    │   ├── layout.tsx
-    │   ├── page.tsx                 # Dashboard (imports features/dashboard)
-    │   ├── globals.css
-    │   ├── lib/AntdRegistry.tsx
-    │   └── robots/detail/page.tsx   # Detail route (imports features/robot-detail)
-    ├── features/
-    │   ├── dashboard/
-    │   │   ├── index.ts             # Public barrel
-    │   │   └── components/RobotList.tsx
-    │   └── robot-detail/
-    │       ├── index.ts             # Public barrel
-    │       └── components/
-    │           ├── RobotDetail.tsx  # Page state + data fetching
-    │           └── MetricChart.tsx  # Downsampled telemetry chart (React.memo)
-    ├── components/
-    │   ├── batteryCell.tsx          # Shared UI primitive
-    │   └── wifiSignal.tsx           # Shared UI primitive
-    ├── hooks/
-    │   ├── useWebSocket.ts          # WS connection + auto-reconnect
-    │   ├── useRobots.ts             # Live robot map from the dashboard stream
-    │   └── useAlerts.ts
-    ├── lib/
-    │   └── constants.ts             # Labels, WS paths, formats
-    └── types/
-        └── robot.ts
+  app.js             WebSocket handlers + REST history API
+  cluster.js         Starts the workers, restarts them with back-off
+  redis.js           Pub/sub fan-out + shared online set
+  database/          Mongo connection, RobotStatus model, validator
+  simulator/         Simulated robot fleet
+frontend/src/
+  app/               Next.js routes: dashboard, robot detail
+  features/          dashboard/ and robot-detail/ components
+  hooks/             useWebSocket, useRobots, useAlerts
+compose.yml          MongoDB, Redis, backend, simulator, frontend, nginx
+nginx.conf           Routes WebSocket, API and page traffic
 ```
 
 ## Prerequisites
@@ -155,23 +155,6 @@ npm install
 npm run dev
 ```
 
-## Environment Variables
-
-### Backend
-| Variable | Default | Description |
-|---|---|---|
-| `PORT` | `8080` | Server port |
-| `MONGO_URI` | `mongodb://localhost:27017/robot-fleet` | MongoDB connection |
-| `REDIS_URL` | *(unset)* | Enables Redis pub/sub fan-out when set |
-| `WORKERS` | CPU count | Worker count for `cluster.js` (capped at 4) |
-
-### Frontend (build-time)
-| Variable | Default | Description |
-|---|---|---|
-| `BACKEND_URL` | `http://backend:8080` | Internal URL for Next.js `/api` rewrites |
-| `WEBSOCKET_URL` | `ws://localhost` | Browser WebSocket endpoint (via nginx) |
-| `API_BASE_URL` | `/api` | Relative API path proxied by Next.js rewrites |
-
 ## API Documentation
 
 ### REST
@@ -220,37 +203,6 @@ Returns a robot's telemetry history within a time window, plus its current onlin
 | `500` | `{ "error": "Failed to load robot history" }` | Unexpected server/database error |
 
 > CORS: responses include `Access-Control-Allow-Origin: *`.
-
-### WebSocket
-
-#### `WS /robots?robotId=<id>` — robot → server
-Robots (or the simulator) connect here and send telemetry frames. The server validates each frame, persists it to MongoDB, and fans it out to dashboards.
-
-**Inbound frame (robot → server)**
-```json
-{
-  "batteryPercentage": 88.5,
-  "wifiSignalStrength": -66,
-  "isCharging": false,
-  "temperature": 63.3,
-  "memoryUsage": 44,
-  "timestamp": "2026-07-08T08:00:00.000Z"
-}
-```
-`robotId` is taken from the query string; invalid frames are rejected (not persisted).
-
-#### `WS /dashboard` — server → client
-Dashboards subscribe here to receive live updates. The server pushes these message types:
-
-**`robot-update`** — a robot reported new telemetry
-```json
-{ "type": "robot-update", "data": { "robotId": "00001", "batteryPercentage": 88.5, "wifiSignalStrength": -66, "isCharging": false, "temperature": 63.3, "memoryUsage": 44, "timestamp": "2026-07-08T08:00:00.000Z" } }
-```
-
-**`robot-offline`** — a robot disconnected
-```json
-{ "type": "robot-offline", "data": { "robotId": "00001" } }
-```
 
 ## Database Schema
 
