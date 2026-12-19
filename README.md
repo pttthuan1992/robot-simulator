@@ -72,8 +72,16 @@ channel and re-broadcasts what it receives. That way every dashboard sees every 
 
 | Clip | |
 |---|---|
-| Live dashboard: robots streaming telemetry and alerts | [robot-demo1.mp4](docs/demo/robot-demo1.mp4) |
-| Robot detail: history charts | [robot-demo2.mp4](docs/demo/robot-demo2.mp4) |
+| Live dashboard: robots streaming telemetry and alerts  |
+
+https://github.com/user-attachments/assets/d1cd3b8a-022b-4304-82e6-5bd6cde5af83
+
+
+| Robot detail: history charts |
+
+https://github.com/user-attachments/assets/f0eff6ab-c6b6-418a-a364-b65a2d86ce95
+
+
 
 ## Engineering highlights
 
